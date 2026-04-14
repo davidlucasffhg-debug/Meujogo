@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Super Herói Adventure - Boss Fix</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        * {
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #1a1a1a;
+            font-family: 'Segoe UI', sans-serif;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            background: linear-gradient(to bottom, #1e3a8a, #3b82f6);
+        }
+        .ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: 15px;
+            pointer-events: none;
+            z-index: 50;
+            display: flex;
+            justify-content: space-between;
+        }
+        .stats-box {
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(8px);
+            padding: 10px 15px;
+            border-radius: 15px;
+            color: white;
+            font-weight: bold;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        .hp-container {
+            width: 120px;
+            height: 12px;
+            background: #333;
+            border-radius: 6px;
+            margin-top: 5px;
+            overflow: hidden;
+            border: 1px solid #555;
+        }
+        #hp-fill {
+            width: 100%;
+            height: 100%;
+            background: #ef4444;
+            transition: width 0.3s ease;
+        }
+        
+        /* Modal da Loja */
+        #shop-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.9);
+            z-index: 1000;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: white;
+        }
+        .shop-content {
+            background: #1e293b;
+            width: 85%;
+            max-width: 350px;
+            padding: 20px;
+            border-radius: 20px;
+            border: 3px solid #fbbf24;
+        }
+        .shop-item {
+            background: rgba(255,255,255,0.05);
+            margin: 8px 0;
+            padding: 12px;
+            border-radius: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .buy-btn {
+            background: #22c55e;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        /* Comandos Mobile */
+        .controls {
+            position: absolute;
+            bottom: 25px;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            padding: 0 20px;
+            pointer-events: none;
+            z-index: 100;
+        }
+        .joystick-base {
+            width: 120px;
+            height: 120px;
+            aspect-ratio: 1/1;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 50%;
+            border: 2px solid rgba(255,255,255,0.2);
+            position: relative;
+            pointer-events: auto;
+        }
+        #joystick-stick {
+            width: 50px;
+            height: 50px;
+            aspect-ratio: 1/1;
+            background: rgba(255, 255, 255, 0.6);
+            border-radius: 50%;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            margin-top: -25px;
+            margin-left: -25px;
+            pointer-events: none;
+        }
+        .action-group {
+            display: flex;
+            gap: 12px;
+            pointer-events: auto;
+        }
+        .btn-circle {
+            width: 75px;
+            height: 75px;
+            aspect-ratio: 1/1;
+            background: rgba(255, 255, 255, 0.1);
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 13px;
+        }
+
+        /* Boss UI */
+        #boss-ui {
+            position: absolute;
+            top: 80px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80%;
+            max-width: 400px;
+            display: none;
+            text-align: center;
+            z-index: 40;
+        }
+        .boss-hp-bg { width: 100%; height: 16px; background: #111; border: 2px solid #fff; border-radius: 8px; overflow: hidden; }
+        #boss-hp-fill { width: 100%; height: 100%; background: #dc2626; transition: width 0.1s; }
+    </style>
+</head>
+<body>
+
+    <div class="ui-overlay">
+        <div class="stats-box">
+            <div>🪙 <span id="coin-txt">0</span></div>
+            <div class="hp-container"><div id="hp-fill"></div></div>
+        </div>
+        <div class="stats-box" style="pointer-events: auto; background: #fbbf24; color: #000;" id="openShopBtn">🛒 LOJA</div>
+    </div>
+
+    <div id="shop-modal">
+        <div class="shop-content">
+            <h2 class="text-xl font-bold text-center mb-3 text-yellow-400">UPGRADES</h2>
+            <p class="text-center text-sm mb-3">Moedas: 🪙 <span id="shop-coins">0</span></p>
+            <div class="shop-item">
+                <div><div class="font-bold">Vida</div><div class="text-[10px]">Cura +50</div></div>
+                <div class="buy-btn" onclick="buyUpgrade('heal', 20)">20</div>
+            </div>
+            <div class="shop-item">
+                <div><div class="font-bold">Pulo</div><div class="text-[10px]">Mais alto</div></div>
+                <div class="buy-btn" onclick="buyUpgrade('jump', 50)">50</div>
+            </div>
+            <div class="shop-item">
+                <div><div class="font-bold">Velocidade</div><div class="text-[10px]">Mais rápido</div></div>
+                <div class="buy-btn" onclick="buyUpgrade('speed', 40)">40</div>
+            </div>
+            <button class="w-full mt-4 bg-red-500 py-2 rounded-lg font-bold text-sm" id="closeShopBtn">FECHAR</button>
+        </div>
+    </div>
+
+    <div id="boss-ui">
+        <div style="color: white; font-weight: bold; margin-bottom: 4px; text-shadow: 1px 1px 2px black;">TITÃ DAS TREVAS</div>
+        <div class="boss-hp-bg"><div id="boss-hp-fill"></div></div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="controls">
+        <div class="joystick-base" id="joyBase"><div id="joystick-stick"></div></div>
+        <div class="action-group">
+            <div class="btn-circle" id="btnPunch" style="border-color: #fbbf24; color: #fbbf24; width: 85px; height: 85px;">SOCO</div>
+            <div class="btn-circle" id="btnJump" style="border-color: #22c55e; color: #22c55e;">PULO</div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const coinTxt = document.getElementById('coin-txt');
+        const hpFill = document.getElementById('hp-fill');
+        const bossUI = document.getElementById('boss-ui');
+        const bossHpFill = document.getElementById('boss-hp-fill');
+        const shopModal = document.getElementById('shop-modal');
+        const shopCoinsTxt = document.getElementById('shop-coins');
+
+        let width, height;
+        const WORLD_W = 5000;
+        let cameraX = 0;
+        let gamePaused = false;
+        const GRAVITY = 0.6;
+        const FRICTION = 0.85;
+
+        let coins = 0;
+        let inputX = 0;
+        let jumpPressed = false;
+        let moveSpeed = 7;
+        let jumpPower = -15;
+
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Loja
+        document.getElementById('openShopBtn').addEventListener('click', () => { gamePaused = true; shopModal.style.display = 'flex'; shopCoinsTxt.innerText = coins; });
+        document.getElementById('closeShopBtn').addEventListener('click', () => { gamePaused = false; shopModal.style.display = 'none'; });
+        function buyUpgrade(type, price) {
+            if (coins >= price) {
+                coins -= price; coinTxt.innerText = coins; shopCoinsTxt.innerText = coins;
+                if (type === 'heal') { player.hp = Math.min(100, player.hp + 50); hpFill.style.width = player.hp + "%"; }
+                else if (type === 'jump') jumpPower -= 1;
+                else if (type === 'speed') moveSpeed += 1;
+            }
+        }
+
+        // Joystick
+        const joyBase = document.getElementById('joyBase');
+        const joyStick = document.getElementById('joystick-stick');
+        let joyId = null;
+        joyBase.addEventListener('touchstart', (e) => {
+            if (gamePaused) return;
+            for(let t of e.changedTouches) { if(joyId === null) { joyId = t.identifier; moveJoy(t); } }
+        }, {passive: false});
+        window.addEventListener('touchmove', (e) => {
+            if (gamePaused) return;
+            for(let t of e.changedTouches) { if(t.identifier === joyId) moveJoy(t); }
+        }, {passive: false});
+        window.addEventListener('touchend', (e) => {
+            for(let t of e.changedTouches) { if(t.identifier === joyId) { joyId = null; joyStick.style.transform = `translate(0, 0)`; inputX = 0; } }
+        });
+        function moveJoy(t) {
+            const rect = joyBase.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+            let dx = t.clientX - cx, dy = t.clientY - cy;
+            const dist = Math.sqrt(dx*dx + dy*dy), max = rect.width / 2.5;
+            if(dist > max) { dx = (dx/dist) * max; dy = (dy/dist) * max; }
+            joyStick.style.transform = `translate(${dx}px, ${dy}px)`;
+            inputX = dx / max;
+        }
+
+        document.getElementById('btnJump').addEventListener('touchstart', (e) => { e.preventDefault(); if (!gamePaused) jumpPressed = true; });
+        document.getElementById('btnPunch').addEventListener('touchstart', (e) => { e.preventDefault(); if (!gamePaused) punch(); });
+
+        class Player {
+            constructor() {
+                this.x = 100; this.y = 0; this.w = 30; this.h = 60;
+                this.vx = 0; this.vy = 0; this.hp = 100;
+                this.grounded = false; this.facing = 1;
+                this.punching = 0; this.invuln = 0;
+            }
+            update() {
+                if (gamePaused) return;
+                if(Math.abs(inputX) > 0.1) { this.vx = inputX * moveSpeed; this.facing = inputX > 0 ? 1 : -1; }
+                else { this.vx *= FRICTION; }
+                if(jumpPressed && this.grounded) { this.vy = jumpPower; this.grounded = false; }
+                jumpPressed = false;
+                this.vy += GRAVITY; this.x += this.vx; this.y += this.vy;
+                const floor = height - 100;
+                if(this.y + this.h > floor) { this.y = floor - this.h; this.vy = 0; this.grounded = true; }
+                if(this.x < 0) this.x = 0;
+                if(this.x > WORLD_W - this.w) this.x = WORLD_W - this.w;
+                platforms.forEach(p => {
+                    if(this.x < p.x + p.w && this.x + this.w > p.x && this.y + this.h > p.y && this.y + this.h < p.y + p.h + this.vy && this.vy >= 0) {
+                        this.y = p.y - this.h; this.vy = 0; this.grounded = true;
+                    }
+                });
+                if(this.punching > 0) this.punching--;
+                if(this.invuln > 0) this.invuln--;
+            }
+            draw() {
+                if(this.invuln > 0 && Math.floor(Date.now()/100) % 2 === 0) return;
+                const sx = this.x - cameraX;
+                ctx.fillStyle = '#ffdbac'; ctx.beginPath(); ctx.arc(sx + 15, this.y - 12, 15, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = '#2563eb'; ctx.fillRect(sx, this.y, 30, 40);
+                ctx.fillStyle = '#1e293b'; ctx.fillRect(sx, this.y + 40, 30, 20);
+                if(this.punching > 0) {
+                    ctx.fillStyle = '#ffdbac';
+                    ctx.fillRect(this.facing === 1 ? sx + 30 : sx - 20, this.y + 10, 20, 10);
+                }
+            }
+            damage(amt = 15) {
+                if(this.invuln > 0) return;
+                this.hp -= amt; this.invuln = 40;
+                hpFill.style.width = Math.max(0, this.hp) + "%";
+                if(this.hp <= 0) { alert("DERROTADO!"); location.reload(); }
+            }
+        }
+
+        class Boss {
+            constructor() {
+                this.w = 120; this.h = 180;
+                this.x = WORLD_W - 600; this.y = height - 100 - this.h;
+                this.hp = 100; this.maxHp = 100; this.alive = true;
+                this.vx = 0; this.active = false;
+            }
+            update() {
+                if(!this.alive) return;
+                // Ativa se o jogador chegar perto
+                if(Math.abs(player.x - this.x) < 800) { this.active = true; bossUI.style.display = 'block'; }
+                if(this.active) {
+                    // Persegue o jogador
+                    let diff = player.x - this.x;
+                    this.vx = diff > 0 ? 2.5 : -2.5;
+                    this.x += this.vx;
+                    // Dano por contato
+                    if(Math.abs(player.x - this.x) < this.w/2 + 10 && Math.abs(player.y - this.y) < this.h) {
+                        player.damage(2); // Dano contínuo menor por toque
+                    }
+                }
+            }
+            draw() {
+                if(!this.alive) return;
+                const sx = this.x - cameraX;
+                ctx.fillStyle = '#450a0a'; ctx.fillRect(sx, this.y, this.w, this.h);
+                ctx.fillStyle = '#ff0000'; ctx.fillRect(sx + 20, this.y + 30, 20, 20); ctx.fillRect(sx + 80, this.y + 30, 20, 20);
+                ctx.strokeStyle = 'white'; ctx.lineWidth = 4; ctx.strokeRect(sx, this.y, this.w, this.h);
+            }
+        }
+
+        const player = new Player();
+        const boss = new Boss();
+        const platforms = [];
+        const coinsList = [];
+        const enemies = [];
+
+        // Gerar Nível
+        for(let i=0; i<25; i++) {
+            let px = 500 + i*180, py = height - 240 - Math.random()*150;
+            platforms.push({x: px, y: py, w: 140, h: 25});
+            coinsList.push({x: px + 60, y: py - 40, active: true});
+            if(i % 4 === 0) enemies.push({x: px + 20, y: py - 40, startX: px + 20, range: 60, dir: 1, alive: true});
+        }
+
+        function punch() {
+            if(player.punching > 0) return;
+            player.punching = 12;
+            // Hit em inimigos normais
+            enemies.forEach(e => {
+                if(e.alive && Math.abs(player.x + (player.facing * 40) - e.x) < 50 && Math.abs(player.y - e.y) < 60) {
+                    e.alive = false; coins += 10; coinTxt.innerText = coins;
+                }
+            });
+            // Hit no Boss
+            if(boss.alive && boss.active) {
+                let hitDist = player.facing === 1 ? (boss.x - player.x) : (player.x - boss.x);
+                if(hitDist > 0 && hitDist < 100 && Math.abs(player.y - boss.y) < boss.h) {
+                    boss.hp -= 4;
+                    bossHpFill.style.width = boss.hp + "%";
+                    if(boss.hp <= 0) { boss.alive = false; bossUI.style.display = 'none'; alert("VITÓRIA TOTAL!"); location.reload(); }
+                }
+            }
+        }
+
+        function loop() {
+            if (!gamePaused) {
+                ctx.clearRect(0, 0, width, height);
+                cameraX += (player.x - width/3 - cameraX) * 0.1;
+                cameraX = Math.max(0, Math.min(cameraX, WORLD_W - width));
+                
+                // Chão
+                ctx.fillStyle = '#166534'; ctx.fillRect(0 - cameraX, height - 100, WORLD_W, 100);
+                
+                platforms.forEach(p => { ctx.fillStyle = '#581c87'; ctx.fillRect(p.x - cameraX, p.y, p.w, p.h); });
+                
+                coinsList.forEach(c => {
+                    if(c.active) {
+                        ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(c.x - cameraX, c.y, 10, 0, Math.PI*2); ctx.fill();
+                        if(Math.abs(player.x - c.x) < 40 && Math.abs(player.y - c.y) < 50) { c.active = false; coins++; coinTxt.innerText = coins; }
+                    }
+                });
+
+                enemies.forEach(e => {
+                    if(e.alive) {
+                        e.x += 2 * e.dir; if(Math.abs(e.x - e.startX) > e.range) e.dir *= -1;
+                        ctx.fillStyle = '#991b1b'; ctx.fillRect(e.x - cameraX, e.y, 35, 35);
+                        if(Math.abs(player.x - e.x) < 35 && Math.abs(player.y - e.y) < 35) player.damage(10);
+                    }
+                });
+
+                boss.update();
+                boss.draw();
+                player.update();
+                player.draw();
+            }
+            requestAnimationFrame(loop);
+        }
+        window.onload = loop;
+    </script>
+</body>
+</html>
